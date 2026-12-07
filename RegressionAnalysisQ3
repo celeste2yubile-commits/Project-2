@@ -1,0 +1,79 @@
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+from sklearn.dummy import DummyRegressor
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_absolute_error, mean_squared_error
+from sklearn.model_selection import train_test_split
+
+plt.style.use('seaborn-v0_8-whitegrid')
+
+data = pd.read_csv(
+    'Nonprofit_Campaign_Project_Members_2025.csv'
+)
+
+print(f'Number of observations: {len(data)}')
+data.head()
+
+campaign_totals = data.groupby(
+    'Campaign_Type'
+)['Donation_Amount_USD'].sum().sort_values()
+
+campaign_totals
+# Horizontal bar graph of total donations by campaign type
+plt.figure(figsize=(8, 5))
+
+plt.barh(
+    campaign_totals.index,
+    campaign_totals.to_numpy(),
+    color='teal'
+)
+
+plt.xlabel('Total Donations (USD)')
+plt.ylabel('Campaign Type')
+plt.title('Total Donations by Campaign Type')
+plt.show()
+
+# regression model to predict donation amount based on campaign type
+
+donors = data[data['Donated'] == 1]
+
+X = pd.get_dummies(
+    donors[['Campaign_Type']], drop_first=True
+).astype(float)
+
+y = donors['Donation_Amount_USD']
+
+print(X.head())
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.25, random_state=17
+)
+
+print(f'Training observations: {len(X_train)}')
+print(f'Test observations: {len(X_test)}')
+baseline_model = DummyRegressor(strategy='mean')
+baseline_model.fit(X_train, y_train)
+baseline_predictions = baseline_model.predict(X_test)
+
+regression_model = LinearRegression()
+regression_model.fit(X_train, y_train)
+regression_predictions = regression_model.predict(X_test)
+
+print(f'Regression intercept: {regression_model.intercept_:.2f}')
+print(X.columns)
+print(regression_model.coef_)
+
+results = pd.DataFrame({
+    'model': ['Training-mean baseline', 'Linear regression'],
+    'test_MAE_USD': [
+        mean_absolute_error(y_test, baseline_predictions),
+        mean_absolute_error(y_test, regression_predictions),
+    ],
+    'test_RMSE_USD': [
+        np.sqrt(mean_squared_error(y_test, baseline_predictions)),
+        np.sqrt(mean_squared_error(y_test, regression_predictions)),
+    ],
+})
+
+print(results.round(2))
