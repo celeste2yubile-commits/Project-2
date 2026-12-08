@@ -1,0 +1,236 @@
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+from sklearn.dummy import DummyRegressor
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_absolute_error, mean_squared_error
+from sklearn.model_selection import train_test_split
+
+plt.style.use('seaborn-v0_8-whitegrid')
+
+data = pd.read_csv(
+    'Nonprofit_Campaign_Project_Members_2025.csv'
+)
+
+print(f'Number of observations: {len(data)}')
+data.head()
+
+campaign_totals = data.groupby(
+    'Campaign_Type'
+)['Donation_Amount_USD'].sum().sort_values()
+
+campaign_totals
+# Horizontal bar graph of total donations by campaign type
+plt.figure(figsize=(8, 5))
+
+plt.barh(
+    campaign_totals.index,
+    campaign_totals.to_numpy(),
+    color='teal'
+)
+
+plt.xlabel('Total Donations (USD)')
+plt.ylabel('Campaign Type')
+plt.title('Total Donations by Campaign Type')
+plt.show()
+
+# regression model to predict donation amount based on campaign type
+
+donors = data[data['Donated'] == 1]
+
+X = pd.get_dummies(
+    donors[['Campaign_Type']], drop_first=True
+).astype(float)
+
+y = donors['Donation_Amount_USD']
+
+print(X.head())
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.25, random_state=17
+)
+
+print(f'Training observations: {len(X_train)}')
+print(f'Test observations: {len(X_test)}')
+baseline_model = DummyRegressor(strategy='mean')
+baseline_model.fit(X_train, y_train)
+baseline_predictions = baseline_model.predict(X_test)
+
+regression_model = LinearRegression()
+regression_model.fit(X_train, y_train)
+regression_predictions = regression_model.predict(X_test)
+
+from sklearn.metrics import r2_score
+
+r_squared = r2_score(y_test, regression_predictions)
+
+print(f'R-squared: {r_squared:.4f}')
+print(f'Percentage of variation explained: {r_squared * 100:.2f}%')
+
+print(f'Regression intercept: {regression_model.intercept_:.2f}')
+print(X.columns)
+print(regression_model.coef_)
+
+results = pd.DataFrame({
+    'model': ['Training-mean baseline', 'Linear regression'],
+    'test_MAE_USD': [
+        mean_absolute_error(y_test, baseline_predictions),
+        mean_absolute_error(y_test, regression_predictions),
+    ],
+    'test_RMSE_USD': [
+        np.sqrt(mean_squared_error(y_test, baseline_predictions)),
+        np.sqrt(mean_squared_error(y_test, regression_predictions)),
+    ],
+})
+
+print(results.round(2))
+
+campaign_averages = donors.groupby(
+    'Campaign_Type'
+)['Donation_Amount_USD'].mean().sort_values()
+
+print(f'R-squared: {regression_model.score(X_test, y_test):.4f}')
+
+plt.figure(figsize=(8, 5))
+
+plt.scatter(
+    y_test,
+    regression_predictions,
+    color='teal',
+    alpha=0.5
+)
+
+plt.figure(figsize=(10, 6))
+
+for campaign in donors['Campaign_Type'].unique():
+    mask = donors.loc[y_test.index, 'Campaign_Type'] == campaign
+
+    plt.scatter(
+        y_test[mask],
+        regression_predictions[mask.to_numpy()],
+        label=campaign,
+        alpha=0.6,
+        s=35
+    )
+
+
+
+print(data.columns.tolist())
+
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, roc_auc_score
+
+# Independent and dependent variables
+X_season = pd.get_dummies(
+    data[['Season']], drop_first=True
+).astype(float)
+
+y_season = data['Donated']
+
+# Training and testing data
+X_season_train, X_season_test, y_season_train, y_season_test = train_test_split(
+    X_season, y_season, test_size=0.25,
+    random_state=17, stratify=y_season
+)
+
+# Logistic regression most likely season to donate
+season_model = LogisticRegression()
+season_model.fit(X_season_train, y_season_train)
+
+season_predictions = season_model.predict(X_season_test)
+season_probabilities = season_model.predict_proba(X_season_test)[:, 1]
+
+# Results
+print('SEASON REGRESSION RESULTS')
+print('Accuracy:', accuracy_score(y_season_test, season_predictions))
+print('ROC AUC:', roc_auc_score(y_season_test, season_probabilities))
+
+print(pd.DataFrame({
+    'Season': X_season.columns,
+    'Coefficient': season_model.coef_[0],
+    'Odds Ratio': np.exp(season_model.coef_[0])
+}))
+
+print('Reference season:', sorted(data['Season'].unique())[0])
+
+season_rates = data.groupby('Season')['Donated'].mean() * 100
+
+print(season_rates.sort_values(ascending=False))
+
+from sklearn.metrics import r2_score
+
+# Independent and dependent variables
+X_frequency = donors[['Prior_Donations_Count']]
+y_frequency = donors['Donation_Amount_USD']
+
+# Training and testing data
+X_freq_train, X_freq_test, y_freq_train, y_freq_test = train_test_split(
+    X_frequency, y_frequency,
+    test_size=0.25, random_state=17
+)
+
+# Linear regression
+frequency_model = LinearRegression()
+frequency_model.fit(X_freq_train, y_freq_train)
+
+frequency_predictions = frequency_model.predict(X_freq_test)
+
+# Results
+print('DONATION FREQUENCY REGRESSION RESULTS')
+
+print('Intercept:', round(frequency_model.intercept_, 2))
+
+print('Coefficient:', round(frequency_model.coef_[0], 2))
+
+print('R-squared:', round(
+    r2_score(y_freq_test, frequency_predictions), 4
+))
+
+print('MAE:', round(
+    mean_absolute_error(y_freq_test, frequency_predictions), 2
+))
+
+print('RMSE:', round(
+    np.sqrt(mean_squared_error(
+        y_freq_test, frequency_predictions
+    )), 2
+))
+
+plt.figure(figsize=(8, 5))
+
+plt.scatter(
+    X_freq_test['Prior_Donations_Count'],
+    y_freq_test,
+    color='teal',
+    alpha=0.4,
+    label='Actual Donations'
+)
+
+frequency_line = X_freq_test.sort_values(
+    'Prior_Donations_Count'
+)
+
+comparison = pd.DataFrame({
+    'Model': [
+        'Baseline',
+        'Campaign Type',
+        'Donation Frequency'
+    ],
+    'MAE': [
+        mean_absolute_error(y_test, baseline_predictions),
+        mean_absolute_error(y_test, regression_predictions),
+        mean_absolute_error(y_freq_test, frequency_predictions)
+    ],
+    'RMSE': [
+        np.sqrt(mean_squared_error(y_test, baseline_predictions)),
+        np.sqrt(mean_squared_error(y_test, regression_predictions)),
+        np.sqrt(mean_squared_error(y_freq_test, frequency_predictions))
+    ],
+    'R-squared': [
+        r2_score(y_test, baseline_predictions),
+        r2_score(y_test, regression_predictions),
+        r2_score(y_freq_test, frequency_predictions)
+    ]
+})
+
+print(comparison.round(4))
